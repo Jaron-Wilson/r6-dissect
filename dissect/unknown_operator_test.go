@@ -52,3 +52,18 @@ func TestDeriveTeamRolesSkipsUnknownOperators(t *testing.T) {
 		t.Fatalf("roles = %q / %q, want Attack / Defense", r.Header.Teams[0].Role, r.Header.Teams[1].Role)
 	}
 }
+
+func TestPlayerStatsWithoutScoreboard(t *testing.T) {
+	// seen on Y10S2 Test Server replays: players, but no scoreboard entries
+	hs := true
+	r := &Reader{}
+	r.Header.Players = []Player{{Username: "a", Operator: Ace}, {Username: "b", TeamIndex: 1, Operator: Mute}}
+	r.MatchFeedback = []MatchUpdate{
+		{Type: Kill, Username: "a", Target: "b", Headshot: &hs},
+		{Type: Kill, Username: "ghost", Target: "nobody"}, // not in the player list, no headshot flag
+	}
+	stats := r.PlayerStats() // must not panic
+	if len(stats) != 2 || stats[0].Kills != 1 || !stats[1].Died {
+		t.Fatalf("stats = %+v", stats)
+	}
+}

@@ -87,7 +87,11 @@ func (r *Reader) PlayerStats() []PlayerRoundStats {
 		winningTeamIndex = 1
 	}
 	for i, p := range r.Header.Players {
-		scorePlayer := r.Scoreboard.Players[i]
+		// some replays (seen on Y10S2 Test Server) have no scoreboard entries for the players
+		var scorePlayer ScoreboardPlayer
+		if i < len(r.Scoreboard.Players) {
+			scorePlayer = r.Scoreboard.Players[i]
+		}
 		stats = append(stats, PlayerRoundStats{
 			Username:  p.Username,
 			TeamIndex: p.TeamIndex,
@@ -99,16 +103,20 @@ func (r *Reader) PlayerStats() []PlayerRoundStats {
 	}
 	lastDeath := -1
 	for _, a := range r.MatchFeedback {
-		i := index[a.Username]
+		i, ok := index[a.Username]
 		if a.Type == Kill {
-			stats[i].Kills += 1
-			if *a.Headshot {
-				stats[i].Headshots += 1
+			if ok {
+				stats[i].Kills += 1
+				if a.Headshot != nil && *a.Headshot {
+					stats[i].Headshots += 1
+				}
+				stats[i].HeadshotPercentage = headshotPercentage(stats[i].Headshots, stats[i].Kills)
 			}
-			stats[i].HeadshotPercentage = headshotPercentage(stats[i].Headshots, stats[i].Kills)
-			stats[index[a.Target]].Died = true
-			lastDeath = index[a.Target]
-		} else if a.Type == Death {
+			if t, ok := index[a.Target]; ok {
+				stats[t].Died = true
+				lastDeath = t
+			}
+		} else if a.Type == Death && ok {
 			stats[i].Died = true
 			lastDeath = i
 		}
