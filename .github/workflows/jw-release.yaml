@@ -1,0 +1,59 @@
+name: Fork release (windows + linux CLI)
+
+# Builds the r6-dissect CLI for windows-amd64 and linux-amd64 on every push,
+# uploads the binaries as artifacts, and publishes a GitHub release for tags
+# like v0.24.0-jw1. Each build prints the sha256 of every binary.
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*-jw*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.3"
+      - name: Test
+        # the two skipped tests scrape Ubisoft's site, which no longer answers them
+        run: go test -skip 'Test_operators(Missing|Redundant)' ./...
+      - name: Build
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME} ($(git rev-parse --short HEAD))"
+          mkdir -p dist
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X 'main.Version=${version}'" -o dist/r6-dissect.exe .
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X 'main.Version=${version}'" -o dist/r6-dissect .
+          cd dist
+          sha256sum r6-dissect.exe r6-dissect | tee SHA256SUMS
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r6-dissect-windows-amd64
+          path: |
+            dist/r6-dissect.exe
+            dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r6-dissect-linux-amd64
+          path: |
+            dist/r6-dissect
+            dist/SHA256SUMS
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp dist/r6-dissect.exe dist/r6-dissect-windows-amd64.exe
+          cp dist/r6-dissect dist/r6-dissect-linux-amd64
+          (cd dist && sha256sum r6-dissect-windows-amd64.exe r6-dissect-linux-amd64 > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --prerelease \
+            --title "$GITHUB_REF_NAME" --notes "Fork build: unknown operators no longer crash parsing. SHA256SUMS.txt lists the checksums." \
+            dist/r6-dissect-windows-amd64.exe dist/r6-dissect-linux-amd64 dist/SHA256SUMS.txt

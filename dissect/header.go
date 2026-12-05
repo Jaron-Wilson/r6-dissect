@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -80,48 +82,52 @@ const (
 	CustomGameLocal  MatchType = 3
 	CustomGameOnline MatchType = 4
 	Standard         MatchType = 8 // Y8S3~Y10S1
-	Unranked		 MatchType = 9 // Y10S2~
+	Unranked         MatchType = 9 // Y10S2~
 
 	Bomb           GameMode = 327933806
 	SecureArea     GameMode = 1983085217
 	Hostage        GameMode = 2838806006
 	QuickMatchBomb GameMode = 400168582901
 
-	ClubHouse           Map = 837214085
-	KafeDostoyevsky     Map = 1378191338
-	Kanal               Map = 1460220617
-	Yacht               Map = 1767965020
-	PresidentialPlane   Map = 2609218856
-	ConsulateY7         Map = 2609221242
-	BartlettU           Map = 2697268122
-	Coastline           Map = 42090092951
-	Tower               Map = 53627213396
-	Villa               Map = 88107330328
-	Fortress            Map = 126196841359
-	HerefordBase        Map = 127951053400
-	ThemePark           Map = 199824623654
-	Oregon              Map = 231702797556
-	House               Map = 237873412352
-	Chalet              Map = 259816839773
-	Skyscraper          Map = 276279025182
-	Border              Map = 305979357167
-	Favela              Map = 329867321446
-	Bank                Map = 355496559878
-	Outback             Map = 362605108559
-	EmeraldPlains       Map = 365284490964
-	StadiumBravo        Map = 270063334510
-	NighthavenLabs      Map = 378595635123
-	Consulate           Map = 379218689149
-	Lair                Map = 388073319671
-	Stadium2020         Map = 405306299908
-	BankY10             Map = 413779563590
-	BorderY10           Map = 407987100456
-	ChaletY10           Map = 407558616688
-	ClubHouseY10        Map = 407193663917
-	KafeDostoyevskyY10  Map = 413845419788
-	LairY10             Map = 417890697769
-	NighthavenLabsY10   Map = 418119057546
-	ConsulateY10           Map = 418126004176
+	ClubHouse          Map = 837214085
+	KafeDostoyevsky    Map = 1378191338
+	Kanal              Map = 1460220617
+	Yacht              Map = 1767965020
+	PresidentialPlane  Map = 2609218856
+	ConsulateY7        Map = 2609221242
+	BartlettU          Map = 2697268122
+	Coastline          Map = 42090092951
+	Tower              Map = 53627213396
+	Villa              Map = 88107330328
+	Fortress           Map = 126196841359
+	HerefordBase       Map = 127951053400
+	ThemePark          Map = 199824623654
+	Oregon             Map = 231702797556
+	House              Map = 237873412352
+	Chalet             Map = 259816839773
+	Skyscraper         Map = 276279025182
+	Border             Map = 305979357167
+	Favela             Map = 329867321446
+	Bank               Map = 355496559878
+	Outback            Map = 362605108559
+	EmeraldPlains      Map = 365284490964
+	StadiumBravo       Map = 270063334510
+	NighthavenLabs     Map = 378595635123
+	Consulate          Map = 379218689149
+	Lair               Map = 388073319671
+	Stadium2020        Map = 405306299908
+	BankY10            Map = 413779563590
+	BorderY10          Map = 407987100456
+	ChaletY10          Map = 407558616688
+	ClubHouseY10       Map = 407193663917
+	KafeDostoyevskyY10 Map = 413845419788
+	LairY10            Map = 417890697769
+	NighthavenLabsY10  Map = 418119057546
+	ConsulateY10       Map = 418126004176
+	VillaY10           Map = 409325881472
+	TowerY10           Map = 423767322185
+	FortressY10        Map = 398899676157
+	CoastlineY10       Map = 436375283234
 
 	KilledOpponents  WinCondition = "KilledOpponents"
 	SecuredArea      WinCondition = "SecuredArea" // TODO
@@ -210,14 +216,31 @@ const (
 	Skopos      Operator = 386098331713
 	Rauora      Operator = 386098331923
 	Denari      Operator = 374667787937
+	SolidSnake  Operator = 444310693746 // Y11S3, attacker (issue #130)
+	Noor        Operator = 456757346397 // Y11S3, defender
 )
+
+// displayName turns stringer's fallback for an unknown value, such as "Operator(123)",
+// into "Unknown(123)". Replays from game versions newer than this build can contain
+// operators, maps and modes it has never seen; those must not stop a replay from parsing.
+func displayName(s, fallbackPrefix string, id int64) string {
+	if strings.HasPrefix(s, fallbackPrefix) {
+		return fmt.Sprintf("Unknown(%d)", id)
+	}
+	return s
+}
+
+// Name returns the operator's name, or "Unknown(<id>)" for an operator newer than this build.
+func (i Operator) Name() string {
+	return displayName(i.String(), "Operator(", int64(i))
+}
 
 // duplicated code here could be avoided by defining a generic function accepting any Number type.
 // that kind of constraint is still experimental though (as of Go 1.20.2): https://pkg.go.dev/golang.org/x/exp/constraints
 
 func (i MatchType) MarshalJSON() (text []byte, err error) {
 	return json.Marshal(stringerIntMarshal{
-		Name: i.String(),
+		Name: displayName(i.String(), "MatchType(", int64(i)),
 		ID:   int(i),
 	})
 }
@@ -233,7 +256,7 @@ func (i *MatchType) UnmarshalJSON(data []byte) (err error) {
 
 func (i GameMode) MarshalJSON() (text []byte, err error) {
 	return json.Marshal(stringerIntMarshal{
-		Name: i.String(),
+		Name: displayName(i.String(), "GameMode(", int64(i)),
 		ID:   int(i),
 	})
 }
@@ -249,7 +272,7 @@ func (i *GameMode) UnmarshalJSON(data []byte) (err error) {
 
 func (i Map) MarshalJSON() (text []byte, err error) {
 	return json.Marshal(stringerIntMarshal{
-		Name: i.String(),
+		Name: displayName(i.String(), "Map(", int64(i)),
 		ID:   int(i),
 	})
 }
@@ -265,7 +288,7 @@ func (i *Map) UnmarshalJSON(data []byte) (err error) {
 
 func (i Operator) MarshalJSON() (text []byte, err error) {
 	return json.Marshal(stringerIntMarshal{
-		Name: i.String(),
+		Name: displayName(i.String(), "Operator(", int64(i)),
 		ID:   int(i),
 	})
 }
@@ -558,7 +581,10 @@ func (r *Reader) deriveTeamRoles() {
 		if p.Operator == Recruit {
 			continue
 		}
-		role := p.Operator.Role()
+		role, ok := p.Operator.LookupRole()
+		if !ok {
+			continue // operator newer than this build, try the next player
+		}
 		teamIndex := p.TeamIndex
 		oppositeTeamIndex := teamIndex ^ 1
 		if role == Attack {
